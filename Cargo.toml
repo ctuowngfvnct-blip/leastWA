@@ -1,0 +1,27 @@
+[package]
+name = "nesting-solver"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+publish = false
+
+[dependencies]
+# sparrow by Jeroen Gardeyn & contributors (MIT), used unmodified as a git dependency.
+# Pinned to a fixed commit so builds are reproducible. Bump `rev` deliberately.
+sparrow = { git = "https://github.com/JeroenGar/sparrow", rev = "6186a79ecc33ba74a4b559b74eb68910c830e073" }
+# Must match the exact version sparrow uses (sparrow pins jagua-rs =2.0.0).
+jagua-rs = { version = "=2.0.0", features = ["spp"] }
+rand = "0.10"
+anyhow = "1.0"
+log = "0.4"
+
+[features]
+# Pass-through of sparrow's features.
+only_final_svg = ["sparrow/only_final_svg"]
+simd = ["sparrow/simd"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
