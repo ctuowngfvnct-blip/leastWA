@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leastwa"
+version = "0.1.0"
+description = "Wrapper, exact checker and tools around the sparrow nesting engine (IT Hackathon 2026)"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["shapely>=2.0", "numpy>=1.26"]
+
+[project.scripts]
+leastwa = "leastwa.cli:main"
+
+[tool.setuptools]
+packages = ["leastwa"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
