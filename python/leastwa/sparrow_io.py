@@ -18,6 +18,13 @@ from .solution import Placement, place
 
 MIN_ITEM_SEPARATION = 1.01  # 1 mm gap + 0.01 safety margin for sparrow's f32 math
 
+# jagua-rs keeps every piece MIN_ITEM_SEPARATION away from the strip edges too (it inflates
+# items and deflates the strip by half of it each), but the contest needs no gap at the
+# sheet edge. So the strip is made 2 * EDGE_SHIFT taller and the layout is moved back by
+# EDGE_SHIFT in x and y: pieces still keep EDGE_MARGIN (f32 safety) from every edge.
+EDGE_MARGIN = 0.01
+EDGE_SHIFT = MIN_ITEM_SEPARATION - EDGE_MARGIN
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -30,7 +37,7 @@ def solver_exe() -> Path:
 
 
 def to_sparrow(problem: Problem, n: int, name: str = "instance") -> dict:
-    """Strip-packing instance with demand = quantity * n and strip height W."""
+    """Strip-packing instance with demand = quantity * n and strip height W + 2 * EDGE_SHIFT."""
     items = []
     for i, p in enumerate(problem.pieces):
         if p.is_circle:
@@ -41,7 +48,7 @@ def to_sparrow(problem: Problem, n: int, name: str = "instance") -> dict:
             "orientation": {"rotation": {"mode": "continuous"}},
             "shape": {"type": "simple_polygon", "data": p.vertices.tolist()},
         })
-    return {"name": name, "items": items, "strip_height": float(problem.W),
+    return {"name": name, "items": items, "strip_height": float(problem.W) + 2 * EDGE_SHIFT,
             "min_item_separation": MIN_ITEM_SEPARATION}
 
 
@@ -49,7 +56,9 @@ def from_sparrow(problem: Problem, ext_output: dict) -> list[Placement]:
     """Sparrow's ExtSPOutput -> contest placements, complete sets only.
 
     The k-th copy of piece type i goes to set k // quantity + 1; sets beyond the
-    number of complete sets are dropped."""
+    number of complete sets are dropped. The layout is moved by -shift in x and y, where
+    shift = (strip_height - W) / 2 is read from the instance (EDGE_SHIFT for to_sparrow's)."""
+    shift = _edge_shift(problem, ext_output)
     by_type = defaultdict(list)
     for pi in ext_output["solution"]["layout"]["placed_items"]:
         by_type[int(pi["item_id"])].append(pi["transformation"])
@@ -58,13 +67,28 @@ def from_sparrow(problem: Problem, ext_output: dict) -> list[Placement]:
     for i, piece in enumerate(problem.pieces):
         for k, t in enumerate(by_type[i][: n * piece.quantity]):
             tx, ty = t["translation"]
-            out.append(place(piece, k // piece.quantity + 1, math.radians(t["rotation"]), tx, ty))
+            out.append(place(piece, k // piece.quantity + 1, math.radians(t["rotation"]),
+                             tx - shift, ty - shift))
     out.sort(key=lambda p: p.set_id)
     return out
 
 
 def strip_length(ext_output: dict) -> float:
+    """Strip length sparrow reports (includes the edge allowance at both ends)."""
     return float(ext_output["solution"]["strip_width"])
+
+
+def _edge_shift(problem: Problem, ext_output: dict) -> float:
+    # ExtSPOutput flattens the instance: strip_height sits at the top level
+    height = ext_output.get("strip_height", ext_output.get("instance", {}).get("strip_height"))
+    if height is None:
+        raise ValueError("sparrow output has no strip_height: cannot tell the edge shift")
+    return (float(height) - problem.W) / 2
+
+
+def used_length(problem: Problem, ext_output: dict) -> float:
+    """Sheet length the converted layout needs: compare this with L, not strip_length."""
+    return strip_length(ext_output) - 2 * _edge_shift(problem, ext_output)
 
 
 def run_sparrow(instance: dict, workdir: str | Path, seconds: int, seed: int = 1,

@@ -7,7 +7,7 @@ import pytest
 from leastwa import load_problem, load_solution, parse_problem, place, write_solution
 from leastwa.problem import ProblemError
 from leastwa.solution import dumps_solution
-from leastwa.sparrow_io import from_sparrow, to_sparrow
+from leastwa.sparrow_io import EDGE_SHIFT, from_sparrow, to_sparrow, used_length
 
 PROB = {"L": 6000, "W": 1500, "pieces": [
     {"id": "A", "quantity": 2, "vertices": [[0, 0], [10, 0], [10, 5], [0, 5]]},
@@ -71,13 +71,41 @@ def test_sparrow_round_trip():
     prob = parse_problem(PROB)
     inst = to_sparrow(prob, 3)
     assert [it["demand"] for it in inst["items"]] == [6, 3]
-    assert inst["min_item_separation"] == 1.01 and inst["strip_height"] == 1500.0
+    assert inst["min_item_separation"] == 1.01
+    assert inst["strip_height"] == pytest.approx(1500.0 + 2 * EDGE_SHIFT)
     # fake sparrow output: 7 copies of A (one too many for 3 sets... uses 6), 2 of B -> 2 sets
     items = [{"item_id": 0, "transformation": {"rotation": 90.0, "translation": [20.0 * k, 100.0]}}
              for k in range(7)]
     items += [{"item_id": 1, "transformation": {"rotation": 0.0, "translation": [500.0 + 10 * k, 0.0]}}
               for k in range(2)]
-    out = from_sparrow(prob, {"solution": {"strip_width": 600.0, "layout": {"placed_items": items}}})
+    # real ExtSPOutput layout: instance fields flattened next to "solution"
+    ext = {**inst, "solution": {"strip_width": 600.0, "layout": {"placed_items": items}}}
+    out = from_sparrow(prob, ext)
     assert sorted({p.set_id for p in out}) == [1, 2]
     assert len(out) == 6
-    np.testing.assert_allclose(out[0].vertices[1], [0.0, 110.0], atol=1e-12)  # (10,0) rotated 90
+    # (10, 0) rotated 90 deg -> (0, 10), plus (0, 100), minus the edge shift
+    np.testing.assert_allclose(out[0].vertices[1], [-EDGE_SHIFT, 110.0 - EDGE_SHIFT], atol=1e-12)
+    assert used_length(prob, ext) == pytest.approx(600.0 - 2 * EDGE_SHIFT)
+    # an instance built with strip_height = W (old runs) is not shifted
+    ext["strip_height"] = 1500.0
+    np.testing.assert_allclose(from_sparrow(prob, ext)[0].vertices[1], [0.0, 110.0], atol=1e-12)
+
+
+def test_limit_violations_warn_but_parse():
+    many = [[math.cos(t), math.sin(t)] for t in np.linspace(0, 2 * math.pi, 300, endpoint=False)]
+    d = {"L": 6000, "W": 1500, "pieces": [
+        {"id": "c1", "quantity": 1, "radius": 0.5},
+        {"id": "c2", "quantity": 1, "radius": 2.5},
+        {"id": "p", "quantity": 1, "vertices": many}]}
+    p = parse_problem(d)
+    assert len(p.warnings) == 3
+    with pytest.raises(ProblemError):
+        parse_problem(d, strict=True)
+    assert parse_problem(PROB, strict=True).warnings == []
+
+
+def test_non_finite_coordinates_are_not_written():
+    a = parse_problem(PROB).pieces[0]
+    p = place(a, 1, 0.0, float("nan"), 0.0)
+    with pytest.raises(ValueError):
+        dumps_solution([p])

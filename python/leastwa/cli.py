@@ -19,7 +19,8 @@ from pathlib import Path
 from .checker import check
 from .problem import load_problem
 from .solution import load_solution, write_solution
-from .sparrow_io import REPO, from_sparrow, run_sparrow, solver_exe, strip_length, to_sparrow
+from .sparrow_io import (REPO, from_sparrow, run_sparrow, solver_exe, strip_length, to_sparrow,
+                         used_length)
 
 
 def data_dir() -> Path:
@@ -40,7 +41,15 @@ def resolve_problem(arg: str | None) -> Path:
 
 
 def cmd_check(a) -> int:
-    rep = check(load_problem(a.problem), load_solution(a.solution))
+    prob = load_problem(a.problem)
+    for w in prob.warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    try:
+        sol = load_solution(a.solution)
+    except (OSError, ValueError) as e:  # missing file or not JSON: invalid, not a crash
+        sol = None
+        print(f"cannot read solution: {e}", file=sys.stderr)
+    rep = check(prob, sol)
     print(json.dumps(rep.to_dict(max_errors=a.max_errors), indent=1))
     return 0 if rep.valid else 1
 
@@ -50,9 +59,9 @@ def cmd_convert(a) -> int:
     with open(a.sparrow_output, encoding="utf-8") as f:
         placements = from_sparrow(prob, json.load(f))
     write_solution(placements, a.output)
-    rep = check(prob, placements)
-    print(f"wrote {a.output}: n={rep.n_submitted} valid={rep.valid}")
-    return 0
+    rep = check(prob, load_solution(a.output))
+    print(f"wrote {a.output}: n={rep.n} valid={rep.valid} errors={rep.to_dict()['error_types']}")
+    return 0 if rep.valid else 1
 
 
 def smoke(problem_path: Path, n: int | None, seconds: int, seed: int,
@@ -68,7 +77,8 @@ def smoke(problem_path: Path, n: int | None, seconds: int, seed: int,
     ok = rep.valid and rep.n == n
     return {"file": problem_path.name, "n": n, "ok": ok, "valid": rep.valid,
             "n_checked": rep.n, "strip_length": round(strip_length(ext), 3),
-            "fits_L": strip_length(ext) <= prob.L, "min_gap": rep.min_gap,
+            "used_length": round(used_length(prob, ext), 3),
+            "fits_L": used_length(prob, ext) <= prob.L, "min_gap": rep.min_gap,
             "errors": rep.to_dict()["error_types"], "check_s": rep.timings["total_s"],
             "wall_s": round(time.perf_counter() - t0, 2), "solution": str(wd / "solution.json")}
 

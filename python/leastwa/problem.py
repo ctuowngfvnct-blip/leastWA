@@ -17,6 +17,10 @@ import shapely
 GAP = 1.0  # contest cutting gap g (mm), fixed for every test, not in the file
 EPS = 1e-6  # contest checker tolerance (mm)
 
+# Limits stated in the problem (Đề thi, "Giới hạn" / "Cam kết về dữ liệu đầu vào").
+MAX_TYPES, MAX_PIECES_PER_SET = 30, 40
+MIN_VERTICES, MAX_VERTICES = 3, 256
+
 
 class ProblemError(ValueError):
     pass
@@ -45,6 +49,7 @@ class Problem:
     L: float
     W: float
     pieces: list[Piece]
+    warnings: list[str] = field(default_factory=list, compare=False)
     by_id: dict[str, Piece] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
@@ -68,7 +73,14 @@ class Problem:
         return self.L * self.W - n * self.set_area
 
 
-def parse_problem(d: dict) -> Problem:
+def parse_problem(d: dict, strict: bool = False) -> Problem:
+    """Parse and validate a problem.
+
+    Input that cannot be solved at all (missing fields, zero area, duplicate ids) raises
+    ProblemError. Input that breaks a stated contest limit but is still solvable (e.g. 300
+    vertices, radius 2.5) is recorded in `Problem.warnings`; with strict=True it raises.
+    The solver parses non-strictly: refusing a solvable file would score it as n = 0."""
+    warnings: list[str] = []
     try:
         L, W = float(d["L"]), float(d["W"])
         raw = d["pieces"]
@@ -92,21 +104,36 @@ def parse_problem(d: dict) -> Problem:
             raise ProblemError(f"piece {pid!r}: needs exactly one of vertices / radius")
         if has_r:
             r = float(p["radius"])
-            if r <= 0:
+            if not math.isfinite(r) or r <= 0:
                 raise ProblemError(f"piece {pid!r}: radius must be positive")
+            if r < 1 or r != int(r):
+                warnings.append(f"piece {pid!r}: radius {r} is not an integer >= 1")
             pieces.append(Piece(pid, q, radius=r))
         else:
             v = np.asarray(p["vertices"], dtype=np.float64)
-            if v.ndim != 2 or v.shape[1] != 2 or v.shape[0] < 3:
+            if v.ndim != 2 or v.shape[1] != 2 or v.shape[0] < MIN_VERTICES:
                 raise ProblemError(f"piece {pid!r}: vertices must be >= 3 points [x, y]")
+            if not np.all(np.isfinite(v)):
+                raise ProblemError(f"piece {pid!r}: non-finite vertex")
+            if v.shape[0] > MAX_VERTICES:
+                warnings.append(f"piece {pid!r}: {v.shape[0]} vertices (limit {MAX_VERTICES})")
             if shapely.Polygon(v).area <= 0:
                 raise ProblemError(f"piece {pid!r}: polygon area must be positive")
             pieces.append(Piece(pid, q, vertices=v))
     if not pieces:
         raise ProblemError("no pieces")
-    return Problem(L, W, pieces)
+    if L != int(L) or W != int(W):
+        warnings.append(f"L, W should be integers (got {L}, {W})")
+    if len(pieces) > MAX_TYPES:
+        warnings.append(f"{len(pieces)} piece types (limit {MAX_TYPES})")
+    total = sum(p.quantity for p in pieces)
+    if total > MAX_PIECES_PER_SET:
+        warnings.append(f"{total} pieces per set (limit {MAX_PIECES_PER_SET})")
+    if strict and warnings:
+        raise ProblemError("; ".join(warnings))
+    return Problem(L, W, pieces, warnings)
 
 
-def load_problem(path: str | Path) -> Problem:
+def load_problem(path: str | Path, strict: bool = False) -> Problem:
     with open(path, encoding="utf-8") as f:
-        return parse_problem(json.load(f))
+        return parse_problem(json.load(f), strict=strict)

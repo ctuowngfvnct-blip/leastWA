@@ -69,10 +69,10 @@ def _fit_rigid(P: np.ndarray, Q: np.ndarray) -> tuple[np.ndarray, float]:
 def _as_dicts(solution) -> list:
     if isinstance(solution, dict):
         pl = solution.get("placements")
-        if not isinstance(pl, list):
-            raise ValueError('solution must be {"placements": [...]}')
-        return pl
-    return [p.to_dict() if isinstance(p, Placement) else p for p in solution]
+        return pl if isinstance(pl, list) else None
+    if isinstance(solution, (list, tuple)):
+        return [p.to_dict() if isinstance(p, Placement) else p for p in solution]
+    return None
 
 
 def check(problem: Problem, solution, gap: float = GAP, eps: float = EPS) -> CheckReport:
@@ -81,6 +81,10 @@ def check(problem: Problem, solution, gap: float = GAP, eps: float = EPS) -> Che
     raw = _as_dicts(solution)
     errors: list[dict] = []
     bad_sets: set = set()
+    if raw is None:  # not {"placements": [...]}: invalid file, never an exception
+        errors.append({"type": "format", "index": None, "set_id": None, "piece_id": None,
+                       "detail": 'solution must be {"placements": [...]}'})
+        raw = []
 
     def err(kind: str, i: int | None, sid, pid, **detail):
         errors.append({"type": kind, "index": i, "set_id": sid, "piece_id": pid, **detail})
@@ -88,7 +92,9 @@ def check(problem: Problem, solution, gap: float = GAP, eps: float = EPS) -> Che
             bad_sets.add(sid)
 
     # ---- 1. parse + rigid fit ------------------------------------------------
-    geoms, radii, owner = [], [], []  # owner[k] = (index, set_id, piece_id)
+    # geoms: exact shapes (circles as their center point, distance minus radius);
+    # search: shapes for the candidate search (circles as their bounding square).
+    geoms, search, radii, owner = [], [], [], []  # owner[k] = (index, set_id, piece_id)
     set_counts: dict = defaultdict(Counter)
     max_dev = 0.0
     for i, p in enumerate(raw):
@@ -133,6 +139,7 @@ def check(problem: Problem, solution, gap: float = GAP, eps: float = EPS) -> Che
         if lo[0] < -eps or lo[1] < -eps or hi[0] > L + eps or hi[1] > W + eps:
             err("outside_sheet", i, sid, pid, bbox=[*map(float, lo), *map(float, hi)])
         geoms.append(g)
+        search.append(shapely.box(lo[0], lo[1], hi[0], hi[1]) if r > 0 else g)
         radii.append(r)
         owner.append((i, sid, pid))
     t_fit = time.perf_counter()
@@ -149,9 +156,10 @@ def check(problem: Problem, solution, gap: float = GAP, eps: float = EPS) -> Che
     if len(geoms) >= 2:
         garr = np.array(geoms, dtype=object)
         rad = np.asarray(radii)
-        tree = STRtree(garr)
-        reach = gap + REPORT_MARGIN + 2 * float(rad.max())
-        a, b = tree.query(garr, predicate="dwithin", distance=reach)
+        sarr = np.array(search, dtype=object)
+        tree = STRtree(sarr)
+        # every circle lies inside its square, so this finds every pair closer than reach
+        a, b = tree.query(sarr, predicate="dwithin", distance=gap + REPORT_MARGIN)
         keep = a < b
         a, b = a[keep], b[keep]
         if a.size:

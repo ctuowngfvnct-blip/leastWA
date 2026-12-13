@@ -47,7 +47,7 @@ def test_statement_example_n1(ex):
     rep = check(ex, sol(SET1))
     assert rep.valid and rep.n == 1
     assert rep.WA == pytest.approx(6000 * 1500 - (2 * 4800 + math.pi * 2500))
-    assert rep.min_gap == pytest.approx(30.0)  # second R1 (x <= 180) to circle (x >= 210)
+    assert rep.min_gap is None  # closest pair is 30 mm apart, beyond gap + REPORT_MARGIN
 
 
 def test_statement_example_n2(ex):
@@ -216,3 +216,27 @@ def test_placement_objects_accepted(ex):
           Placement(1, "R1", vertices=np.array(SET1[1]["vertices"], float)),
           Placement(1, "C1", center=(260.0, 50.0))]
     assert check(ex, pl).valid
+
+
+@pytest.mark.parametrize("bad", [{"foo": 1}, {"placements": 3}, None, "x"])
+def test_bad_solution_shape_is_invalid_not_exception(ex, bad):
+    rep = check(ex, bad)
+    assert not rep.valid and rep.n == 0 and types(rep) == {"format"}
+
+
+def test_large_circle_with_many_pieces_is_fast():
+    prob = parse_problem({"L": 6000, "W": 1500, "pieces": [
+        {"id": "C", "quantity": 1, "radius": 700},
+        {"id": "s", "quantity": 800, "vertices": [[0, 0], [5, 0], [5, 5], [0, 5]]}]})
+    pl = [{"set_id": 1, "piece_id": "C", "center": [3000, 750]}]
+    for i in range(40):
+        for j in range(20):
+            x, y = 10 + i * 7, 10 + j * 7
+            pl.append({"set_id": 1, "piece_id": "s",
+                       "vertices": [[x, y], [x + 5, y], [x + 5, y + 5], [x, y + 5]]})
+    # one small square tucked 0.5 mm from the circle: must still be found
+    x = 3000 + 700 + 0.5
+    pl[-1]["vertices"] = [[x, 745], [x + 5, 745], [x + 5, 750], [x, 750]]
+    rep = check(prob, {"placements": pl})
+    assert types(rep) == {"gap"} and len(rep.errors) == 1
+    assert rep.timings["gap_s"] < 0.3

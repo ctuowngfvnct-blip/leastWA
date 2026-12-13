@@ -54,6 +54,8 @@ def place(piece: Piece, set_id: int, theta: float, tx: float, ty: float) -> Plac
 
 
 def _num(x: float) -> str:
+    if not math.isfinite(x):
+        raise ValueError(f"non-finite coordinate {x!r}: refusing to write invalid JSON")
     s = f"{x:.{DECIMALS}f}"
     return "0." + "0" * DECIMALS if s.startswith("-") and float(s) == 0 else s
 

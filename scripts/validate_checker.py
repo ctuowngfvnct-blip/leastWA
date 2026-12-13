@@ -58,15 +58,20 @@ def compare(job: dict, ref_path: Path) -> dict:
     row = {"file": job["file"].stem, "n": job["n"], "pieces": rep.pieces, "valid": rep.valid,
            "errors": rep.to_dict()["error_types"], "min_gap": rep.min_gap, "check_s": round(t, 3)}
     ref = reference(ref_path, job["wd"] / "sparrow_out.json")
+    V = np.concatenate([np.asarray(p["vertices"]) for p in sol["placements"] if "vertices" in p])
+    lo, hi = V.min(axis=0), V.max(axis=0)
+    row["edge_margin"] = float(min(lo[0], lo[1], prob.W - hi[1], prob.L - hi[0]))
     if ref is not None:
-        ref_valid = ref["fits_L"] and ref["within_W"] and ref["gap_violations"] == 0
+        # the reference reads sparrow's raw (unshifted) coordinates with W = 1500, so only
+        # the shift-invariant gap results are compared
+        ref_valid = ref["gap_violations"] == 0
         ours_gap = row["errors"].get("gap", 0)
         ref_gap = ref["gap_violations"]
         ref_min = ref["min_gap"] if math.isfinite(ref["min_gap"]) else None
         gap_ok = (rep.min_gap is None and ref_min is None) or (
             rep.min_gap is not None and ref_min is not None and abs(rep.min_gap - ref_min) < 1e-6)
         row.update(ref_valid=ref_valid, ref_gap=ref_gap, ref_min_gap=ref_min,
-                   agree=(ref_valid == rep.valid) and (ref_gap == ours_gap) and gap_ok)
+                   agree=(ref_gap == ours_gap) and gap_ok)
     return row
 
 
@@ -138,7 +143,7 @@ def main() -> int:
     rows = [compare(j, ref) for j in jobs]
     ok = True
     print(f"{'file':<12}{'n':>4}{'pieces':>7}  {'valid':<6}{'ref':<6}{'min_gap':>14}{'ref_min':>14}"
-          f"{'check_s':>8}  errors")
+          f"{'edge':>8}{'check_s':>8}  errors")
     for r in rows:
         agree = r.get("agree")
         ok &= agree is not False and r["check_s"] < 1.0
@@ -146,7 +151,7 @@ def main() -> int:
         rm = r.get("ref_min_gap")
         rm = f"{rm:.9f}" if rm is not None else "-"
         print(f"{r['file']:<12}{r['n']:>4}{r['pieces']:>7}  {str(r['valid']):<6}"
-              f"{str(r.get('ref_valid', '-')):<6}{mg:>14}{rm:>14}{r['check_s']:>8}  "
+              f"{str(r.get('ref_valid', '-')):<6}{mg:>14}{rm:>14}{r['edge_margin']:>8.4f}{r['check_s']:>8}  "
               f"{r['errors'] or ''}{'' if agree is not False else '  <-- DISAGREE'}")
     if not ref.exists():
         print(f"(reference checker not found at {ref}; comparison skipped)")
