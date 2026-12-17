@@ -3,9 +3,9 @@
 Minimal version for group A (smoke test, checker validation). Group B extends it
 (circles -> circumscribed polygons, time budget, outer search over n).
 """
-
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -36,8 +36,21 @@ def solver_exe() -> Path:
     return REPO / "target" / "release" / name
 
 
-def to_sparrow(problem: Problem, n: int, name: str = "instance") -> dict:
-    """Strip-packing instance with demand = quantity * n and strip height W + 2 * EDGE_SHIFT."""
+
+def to_sparrow(
+    problem: Problem,
+    n: int,
+    name: str = "instance",
+    rotation: dict | None = None,
+) -> dict:
+    """Build a Sparrow strip-packing instance.
+
+    rotation supports continuous, discrete and stepped modes.
+    Defaults to continuous to preserve existing behavior.
+    """
+    if rotation is None:
+        rotation = {"mode": "continuous"}
+
     items = []
     for i, p in enumerate(problem.pieces):
         if p.is_circle:
@@ -45,11 +58,16 @@ def to_sparrow(problem: Problem, n: int, name: str = "instance") -> dict:
         items.append({
             "id": i,
             "demand": p.quantity * n,
-            "orientation": {"rotation": {"mode": "continuous"}},
+            "orientation": {"rotation": copy.deepcopy(rotation)},
             "shape": {"type": "simple_polygon", "data": p.vertices.tolist()},
         })
-    return {"name": name, "items": items, "strip_height": float(problem.W) + 2 * EDGE_SHIFT,
-            "min_item_separation": MIN_ITEM_SEPARATION}
+
+    return {
+        "name": name,
+        "items": items,
+        "strip_height": float(problem.W) + 2 * EDGE_SHIFT,
+        "min_item_separation": MIN_ITEM_SEPARATION,
+    }
 
 
 def from_sparrow(problem: Problem, ext_output: dict) -> list[Placement]:

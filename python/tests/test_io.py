@@ -109,3 +109,43 @@ def test_non_finite_coordinates_are_not_written():
     p = place(a, 1, 0.0, float("nan"), 0.0)
     with pytest.raises(ValueError):
         dumps_solution([p])
+
+
+@pytest.mark.parametrize("rotation", [
+    {"mode": "continuous"},
+    {"mode": "discrete", "angles": [0, 90, 180, 270]},
+    {"mode": "discrete", "angles": [0, 45, 90, 135, 180, 225, 270, 315]},
+    {"mode": "discrete", "angles": [
+        0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5,
+        180, 202.5, 225, 247.5, 270, 292.5, 315, 337.5
+    ]},
+    {"mode": "stepped", "step": 90},
+])
+def test_sparrow_rotation_modes(rotation):
+    prob = parse_problem(PROB)
+    inst = to_sparrow(prob, 2, rotation=rotation)
+
+    assert len(inst["items"]) == 2
+    for item in inst["items"]:
+        assert item["orientation"]["rotation"] == rotation
+
+
+def test_sparrow_rotation_defaults_to_continuous():
+    prob = parse_problem(PROB)
+    inst = to_sparrow(prob, 2)
+
+    for item in inst["items"]:
+        assert item["orientation"]["rotation"] == {"mode": "continuous"}
+
+def test_sparrow_rotation_config_is_independent_per_item():
+    prob = parse_problem(PROB)
+    rotation = {"mode": "discrete", "angles": [0, 90, 180, 270]}
+
+    inst = to_sparrow(prob, 2, rotation=rotation)
+
+    inst["items"][0]["orientation"]["rotation"]["angles"].append(45)
+
+    assert inst["items"][1]["orientation"]["rotation"]["angles"] == [
+        0, 90, 180, 270
+    ]
+    assert rotation["angles"] == [0, 90, 180, 270]
