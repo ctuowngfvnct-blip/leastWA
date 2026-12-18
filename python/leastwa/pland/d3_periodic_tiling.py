@@ -99,10 +99,8 @@ def _blocks_clear(
 
 
 def min_interlock_shift(
-    problem: Problem,
-    left_block: list[Placement],
-    right_block: list[Placement],
-    gap: float = INTERLOCK_GAP,
+    problem: Problem, left_block: list[Placement], right_block: list[Placement],
+    gap: float = INTERLOCK_GAP, min_dx: float | None = None,
 ) -> float:
     """Binary-search minimum x-shift `dx` so `right_block + dx` clears `left_block` by `gap`."""
     _, left_max = _block_x_span(problem, left_block)
@@ -110,8 +108,10 @@ def min_interlock_shift(
     lg, ls, lr = _build_geoms(problem, left_block)
     left_data = (lg, ls, lr, STRtree(ls))
 
-    lo = max(0.0, -right_min)
-    hi = left_max - right_min + gap + 0.5
+    lo = max(0.0, -right_min) if min_dx is None else max(0.0, min_dx, -right_min)
+    if _blocks_clear(left_data, problem, right_block, lo, gap):
+        return lo
+    hi = max(lo + 1.0, left_max - right_min + gap + 0.5)
     for _ in range(BSEARCH_STEPS):
         mid = 0.5 * (lo + hi)
         if _blocks_clear(left_data, problem, right_block, mid, gap):
@@ -121,42 +121,52 @@ def min_interlock_shift(
     return hi
 
 
+def _advance_clear_dx(
+    problem: Problem, active: list[tuple[float, list[Placement], float]],
+    cand: list[Placement], base_dx: float, gap: float,
+) -> float:
+    for _ in range(len(active) + 2):
+        changed = False
+        for off, blk, max_x in active:
+            if max_x + gap <= base_dx:
+                continue
+            prev = [_shift_placement(p, off) for p in blk]
+            ndx = min_interlock_shift(problem, prev, cand, gap, min_dx=base_dx)
+            if ndx > base_dx:
+                base_dx, changed = ndx, True
+        if not changed:
+            break
+    return base_dx
+
+
 def tile_interlocking(
-    problem: Problem,
-    block_a: list[Placement],
-    block_b: list[Placement],
-    k_sets: int,
-    gap: float = INTERLOCK_GAP,
+    problem: Problem, block_a: list[Placement], block_b: list[Placement],
+    k_sets: int, gap: float = INTERLOCK_GAP,
 ) -> tuple[list[Placement], float]:
     """Tile alternating blocks [A, B, A, B, ...] greedily with exact interlocking shifts."""
     a_norm, len_a = normalize_block_left(problem, block_a)
     b_norm, len_b = normalize_block_left(problem, block_b)
-    if len_a > problem.L + EPS:
+    if len_a <= 0 or len_a > problem.L + EPS:
         return [], len_a
 
     dx_ab = min_interlock_shift(problem, a_norm, b_norm, gap)
     dx_ba = min_interlock_shift(problem, b_norm, a_norm, gap)
-
     placed: list[Placement] = list(a_norm)
-    offsets = [0.0]
-    blocks = [a_norm]
-    cur_end = len_a
-    step = 1
-    while True:
+    active: list[tuple[float, list[Placement], float]] = [(0.0, a_norm, len_a)]
+    last_off, cur_end, step = 0.0, len_a, 1
+    while step < 10000:
         cand = b_norm if (step % 2 == 1) else a_norm
         cand_len = len_b if (step % 2 == 1) else len_a
-        base_dx = offsets[-1] + (dx_ab if (step % 2 == 1) else dx_ba)
-        # Guard against rare 2-hop collision when blocks deeply interlock
-        if len(blocks) >= 2:
-            prev2 = [_shift_placement(p, offsets[-2]) for p in blocks[-2]]
-            base_dx = max(base_dx, min_interlock_shift(problem, prev2, cand, gap))
+        if cand_len <= 0:
+            break
+        base_dx = last_off + (dx_ab if (step % 2 == 1) else dx_ba)
+        base_dx = _advance_clear_dx(problem, active, cand, base_dx, gap)
         if base_dx + cand_len > problem.L - 1e-4:
             break
-        set_off = step * k_sets
-        placed.extend(_shift_placement(p, base_dx, set_off) for p in cand)
-        offsets.append(base_dx)
-        blocks.append(cand)
-        cur_end = max(cur_end, base_dx + cand_len)
+        placed.extend(_shift_placement(p, base_dx, step * k_sets) for p in cand)
+        active = [(o, b, mx) for o, b, mx in active if mx + gap > base_dx]
+        active.append((base_dx, cand, base_dx + cand_len))
+        last_off, cur_end = base_dx, max(cur_end, base_dx + cand_len)
         step += 1
     return placed, cur_end
 
@@ -168,14 +178,8 @@ def _pack_tile(problem: Problem, k: int, secs: int, seed: int, wd: Path, threads
 
 
 def _try_remainder_fill(
-    problem: Problem,
-    tiled: list[Placement],
-    used_x: float,
-    rem_k: int,
-    secs: int,
-    seed: int,
-    wd: Path,
-    threads: int,
+    problem: Problem, tiled: list[Placement], used_x: float,
+    rem_k: int, secs: int, seed: int, wd: Path, threads: int,
 ) -> list[Placement]:
     if rem_k <= 0 or secs < 2:
         return tiled
@@ -212,10 +216,7 @@ def _best_tiling_for_k(
 
 
 def solve_d3_periodic_tiling(
-    problem: Problem,
-    budget_s: float = 28.0,
-    seed: int = 1,
-    threads: int = 4,
+    problem: Problem, budget_s: float = 28.0, seed: int = 1, threads: int = 4,
 ) -> tuple[list[Placement], str]:
     """Solve via Interlocking Periodic Block Tiling (k=1..3 + 180-deg flip + remainder)."""
     t0 = time.perf_counter()

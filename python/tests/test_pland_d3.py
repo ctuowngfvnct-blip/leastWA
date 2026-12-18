@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from leastwa.checker import check
 from leastwa.pland.d3_periodic_tiling import (
     min_interlock_shift,
@@ -111,3 +113,30 @@ def test_runner_outputs_csv_and_markdown(tmp_path):
     write_benchmark_outputs([row], out_csv, out_md, "Unit Test")
     assert out_csv.exists() and out_md.exists()
     assert "dummy" in out_md.read_text(encoding="utf-8")
+
+
+def test_tile_interlocking_y_disjoint_rot180_no_hang():
+    # Regression: when a block sits at low y, its 180-deg flip is y-disjoint (dx_ab == 0).
+    # Tiling must still advance monotonically along x without hanging or overlapping.
+    prob = parse_problem({
+        "L": 6000, "W": 1500,
+        "pieces": [
+            {"id": "R1", "quantity": 2, "vertices": [[0, 0], [60, 0], [60, 80], [0, 80]]},
+            {"id": "C1", "quantity": 1, "radius": 50},
+        ],
+    })
+    blk = [
+        place(prob.pieces[0], 1, 0.0, 0.0, 0.0),
+        place(prob.pieces[0], 1, 0.0, 0.0, 90.0),
+        Placement(1, "C1", center=(50.0, 230.0)),
+    ]
+    norm, length = normalize_block_left(prob, blk)
+    blk180 = rotate_block_180(prob, norm, length)
+    assert min_interlock_shift(prob, norm, blk180) == 0.0
+
+    t0 = time.perf_counter()
+    tiled, _ = tile_interlocking(prob, norm, blk180, k_sets=1)
+    elapsed = time.perf_counter() - t0
+    rep = check(prob, tiled)
+    assert elapsed < 2.0
+    assert rep.valid and rep.n >= 20
