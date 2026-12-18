@@ -65,18 +65,12 @@ def cmd_convert(a) -> int:
 
 
 def smoke(problem_path: Path, n: int | None, seconds: int, seed: int,
-          workdir: Path | None = None,
-          rotation: dict | None = None) -> dict:
+          workdir: Path | None = None) -> dict:
     t0 = time.perf_counter()
     prob = load_problem(problem_path)
     n = n or max(1, math.floor(0.6 * prob.area_bound))
     wd = workdir or Path(tempfile.mkdtemp(prefix="leastwa_smoke_"))
-    ext = run_sparrow(
-        to_sparrow(prob, n, problem_path.stem, rotation=rotation),
-        wd,
-        seconds,
-        seed,
-    )
+    ext = run_sparrow(to_sparrow(prob, n, problem_path.stem), wd, seconds, seed)
     placements = from_sparrow(prob, ext)
     write_solution(placements, wd / "solution.json")
     rep = check(prob, load_solution(wd / "solution.json"))
