@@ -28,4 +28,5 @@ __pycache__/
 *.pyc
 *.egg-info/
 runs/
+results/runs_*/
 .pytest_cache/
