@@ -1,0 +1,4 @@
+file,n_target,n_checked,ok,valid,WA,utilization,used_length,fits_L,min_gap,wall_s
+set_000000.json,21,21,True,True,3730505.472,0.585499,4476.21,True,1.010389,5.301
+set_000001.json,16,16,True,True,3885359.07,0.568293,4319.873,True,1.009932,6.193
+set_000002.json,19,19,True,True,3672176.418,0.59198,4389.369,True,1.009998,6.246

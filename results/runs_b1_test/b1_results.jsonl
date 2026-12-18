@@ -1,0 +1,3 @@
+{"file": "set_000000.json", "n_target": 21, "n_checked": 21, "ok": true, "valid": true, "WA": 3730505.472, "utilization": 0.585499, "used_length": 4476.21, "fits_L": true, "min_gap": 1.010389, "wall_s": 5.301}
+{"file": "set_000001.json", "n_target": 16, "n_checked": 16, "ok": true, "valid": true, "WA": 3885359.07, "utilization": 0.568293, "used_length": 4319.873, "fits_L": true, "min_gap": 1.009932, "wall_s": 6.193}
+{"file": "set_000002.json", "n_target": 19, "n_checked": 19, "ok": true, "valid": true, "WA": 3672176.418, "utilization": 0.59198, "used_length": 4389.369, "fits_L": true, "min_gap": 1.009998, "wall_s": 6.246}
