@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Wrapper, exact checker and tools around the sparrow nesting engine (IT Hackathon 2026)"
 license = "MIT"
 requires-python = ">=3.10"
-dependencies = ["shapely>=2.0", "numpy>=1.26"]
+dependencies = ["shapely>=2.0", "numpy>=1.26", "pyclipper>=1.3", "scikit-learn>=1.4"]
 
 [project.scripts]
 leastwa = "leastwa.cli:main"
