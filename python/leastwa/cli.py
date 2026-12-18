@@ -19,6 +19,7 @@ from pathlib import Path
 from .checker import check
 from .problem import load_problem
 from .solution import load_solution, write_solution
+from .solver import DEFAULT_TIME_LIMIT, solve
 from .sparrow_io import (REPO, from_sparrow, run_sparrow, solver_exe, strip_length, to_sparrow,
                          used_length)
 
@@ -94,6 +95,29 @@ def cmd_smoke(a) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_solve(a) -> int:
+    if not solver_exe().exists():
+        print(f"solver binary not found: {solver_exe()} (run scripts/setup.ps1)", file=sys.stderr)
+        return 2
+    prob_path = resolve_problem(a.problem)
+    prob = load_problem(prob_path)
+    res = solve(
+        prob,
+        time_limit=a.seconds,
+        seed=a.seed,
+        workdir=Path(a.workdir) if a.workdir else None,
+        circle_sides=a.circle_sides,
+        name=prob_path.stem,
+    )
+    if a.output:
+        write_solution(res.placements, a.output)
+    out = {"file": prob_path.name, **res.to_dict(include_placements=a.stdout_solution)}
+    if a.output:
+        out["output"] = str(Path(a.output))
+    print(json.dumps(out))
+    return 0 if res.valid else 1
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -116,6 +140,17 @@ def main(argv=None) -> int:
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("--workdir")
     s.set_defaults(func=cmd_smoke)
+    sv = sub.add_parser("solve", help="full group B solver: problem JSON -> solution JSON")
+    sv.add_argument("problem", nargs="?", help="path or train index (default 0)")
+    sv.add_argument("-o", "--output", help="write contest solution JSON to this path")
+    sv.add_argument("--seconds", type=float, default=DEFAULT_TIME_LIMIT,
+                    help=f"hard wall-clock budget in seconds (default {DEFAULT_TIME_LIMIT})")
+    sv.add_argument("--seed", type=int, default=1)
+    sv.add_argument("--circle-sides", type=int, default=48)
+    sv.add_argument("--workdir")
+    sv.add_argument("--stdout-solution", action="store_true",
+                    help="include placements in JSON printed to stdout")
+    sv.set_defaults(func=cmd_solve)
     a = ap.parse_args(argv)
     return a.func(a)
 

@@ -36,17 +36,37 @@ def solver_exe() -> Path:
     return REPO / "target" / "release" / name
 
 
-def to_sparrow(problem: Problem, n: int, name: str = "instance") -> dict:
+DEFAULT_CIRCLE_SIDES = 48
+
+
+def circle_polygon_vertices(radius: float, sides: int = DEFAULT_CIRCLE_SIDES) -> list[list[float]]:
+    """Regular circumscribed polygon (apothem = radius) centered at (0, 0), CCW."""
+    if sides < 3:
+        raise ValueError("circle polygon needs at least 3 sides")
+    r_outer = float(radius) / math.cos(math.pi / sides)
+    return [
+        [r_outer * math.cos(2.0 * math.pi * k / sides),
+         r_outer * math.sin(2.0 * math.pi * k / sides)]
+        for k in range(sides)
+    ]
+
+
+def to_sparrow(problem: Problem, n: int, name: str = "instance",
+               circle_sides: int = DEFAULT_CIRCLE_SIDES) -> dict:
     """Strip-packing instance with demand = quantity * n and strip height W + 2 * EDGE_SHIFT."""
     items = []
     for i, p in enumerate(problem.pieces):
         if p.is_circle:
-            raise NotImplementedError("circles are not supported yet (task B2)")
+            shape_data = circle_polygon_vertices(p.radius, circle_sides)
+            orientation = {"rotation": {"mode": "discrete", "angles": [0.0]}}
+        else:
+            shape_data = p.vertices.tolist()
+            orientation = {"rotation": {"mode": "continuous"}}
         items.append({
             "id": i,
             "demand": p.quantity * n,
-            "orientation": {"rotation": {"mode": "continuous"}},
-            "shape": {"type": "simple_polygon", "data": p.vertices.tolist()},
+            "orientation": orientation,
+            "shape": {"type": "simple_polygon", "data": shape_data},
         })
     return {"name": name, "items": items, "strip_height": float(problem.W) + 2 * EDGE_SHIFT,
             "min_item_separation": MIN_ITEM_SEPARATION}
@@ -69,6 +89,45 @@ def from_sparrow(problem: Problem, ext_output: dict) -> list[Placement]:
             tx, ty = t["translation"]
             out.append(place(piece, k // piece.quantity + 1, math.radians(t["rotation"]),
                              tx - shift, ty - shift))
+    out.sort(key=lambda p: p.set_id)
+    return out
+
+
+def _inside_sheet(piece, pl: Placement, L: float, W: float) -> bool:
+    if pl.center is not None:
+        cx, cy = pl.center
+        r = float(piece.radius)
+        return cx - r >= 0.0 and cy - r >= 0.0 and cx + r <= L and cy + r <= W
+    if pl.vertices is not None:
+        v = pl.vertices
+        return bool(
+            v[:, 0].min() >= 0.0 and v[:, 1].min() >= 0.0
+            and v[:, 0].max() <= L and v[:, 1].max() <= W
+        )
+    return False
+
+
+def crop_to_L(problem: Problem, placements: list[Placement]) -> list[Placement]:
+    """Keep only placements fully inside [0, L] x [0, W], form complete sets, reassign set_id."""
+    kept_by_id: dict[str, list[Placement]] = defaultdict(list)
+    for pl in placements:
+        piece = problem.by_id.get(pl.piece_id)
+        if piece is not None and _inside_sheet(piece, pl, problem.L, problem.W):
+            kept_by_id[piece.id].append(pl)
+    if not kept_by_id:
+        return []
+    n_kept = min(len(kept_by_id[p.id]) // p.quantity for p in problem.pieces)
+    if n_kept <= 0:
+        return []
+    out: list[Placement] = []
+    for piece in problem.pieces:
+        for k, pl in enumerate(kept_by_id[piece.id][: n_kept * piece.quantity]):
+            out.append(Placement(
+                set_id=k // piece.quantity + 1,
+                piece_id=piece.id,
+                vertices=pl.vertices,
+                center=pl.center,
+            ))
     out.sort(key=lambda p: p.set_id)
     return out
 

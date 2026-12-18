@@ -1,0 +1,11 @@
+{
+  "total_files": 1000,
+  "ok_count": 1000,
+  "valid_count": 1000,
+  "sum_n_checked": 13315,
+  "sum_WA": 3829877841.768,
+  "mean_utilization": 0.574458,
+  "max_wall_s": 12.953,
+  "total_wall_s": 5413.79,
+  "csv": "A:\\Setting File\\runs_b1_full\\b1_results.csv"
+}
