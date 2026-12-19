@@ -29,4 +29,6 @@ __pycache__/
 *.egg-info/
 runs/
 results/runs_*/
+results/D4/runs_*/sol_set_*.json
+results/D4/runs_d4_test/
 .pytest_cache/
