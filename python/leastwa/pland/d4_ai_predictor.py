@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import pickle
 import tempfile
@@ -34,7 +35,12 @@ from .d4_portfolio_steps import (
 )
 from .datasets import select_sample_30
 
-DEFAULT_MODEL_PATH = REPO.parent / "pland_results" / "d4_trained_models.pkl"
+logger = logging.getLogger(__name__)
+
+# Model used at solve time: the committed artifact, trained on all 1000 files (Sample-30 included).
+DEFAULT_MODEL_PATH = REPO / "results" / "D4" / "pland_results" / "d4_trained_models.pkl"
+# Where `fit_d4_models` saves, kept separate so a refit never overwrites the committed artifact.
+DEFAULT_FIT_PATH = REPO.parent / "pland_results" / "d4_trained_models.pkl"
 DEFAULT_B4_CSV = REPO.parent / "b4_results.csv"
 DEFAULT_CMP_CSV = REPO.parent / "b1_vs_b4_comparison.csv"
 HARD_CAP_CEILING_S = 110.0
@@ -100,7 +106,7 @@ def fit_d4_models(
     train_dir: Path,
     b4_csv: Path = DEFAULT_B4_CSV,
     cmp_csv: Path = DEFAULT_CMP_CSV,
-    out_path: Path | set[str] | None = DEFAULT_MODEL_PATH,
+    out_path: Path | set[str] | None = DEFAULT_FIT_PATH,
     sample30_stems: set[str] | None = None,
 ) -> D4Predictor:
     """Train D4 eta & strategy models on non-Sample-30 rows with 5-fold CV."""
@@ -131,8 +137,19 @@ def fit_d4_models(
 
 
 def load_d4_predictor(path: Path = DEFAULT_MODEL_PATH) -> D4Predictor | None:
-    """Load persisted `D4Predictor` artifact, returning `None` if unavailable."""
-    return pickle.loads(path.read_bytes()) if path.exists() else None
+    """Load persisted `D4Predictor` artifact; log a warning and return `None` if unavailable."""
+    if not path.exists():
+        logger.warning("D4 model not found: %s. Falling back to the heuristic formula (AI OFF).", path)
+        return None
+    try:
+        return pickle.loads(path.read_bytes())
+    except Exception as exc:  # unpickling can raise almost anything, e.g. on a scikit-learn mismatch
+        logger.warning(
+            "D4 model failed to load: %s (%s: %s). Falling back to the heuristic formula (AI OFF). "
+            "Check that the scikit-learn version matches requirements.txt.",
+            path, type(exc).__name__, exc,
+        )
+        return None
 
 
 def predict_guidance(

@@ -25,6 +25,8 @@ _WORKER_PRED: D4Predictor | None = None
 def _init_worker(model_path_s: str) -> None:
     global _WORKER_PRED
     _WORKER_PRED = load_d4_predictor(Path(model_path_s))
+    if _WORKER_PRED is None:
+        raise RuntimeError(f"D4 model could not be loaded: {model_path_s}")
 
 
 def _solve_one(args: tuple[str, str, float, int, int]) -> dict:

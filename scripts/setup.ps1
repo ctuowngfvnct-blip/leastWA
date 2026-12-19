@@ -33,7 +33,7 @@ $venvPy = Join-Path $Repo ".venv\Scripts\python.exe"
 if (-not (Test-Path $venvPy)) {
     if (Get-Command py -ErrorAction SilentlyContinue) { & py -3 -m venv .venv }
     elseif (Get-Command python -ErrorAction SilentlyContinue) { & python -m venv .venv }
-    else { Fail "Python 3.10+ not found. Install it from https://www.python.org" }
+    else { Fail "Python 3.11+ not found. Install it from https://www.python.org" }
     if ($LASTEXITCODE -ne 0) { Fail "could not create .venv" }
 }
 & $venvPy -m pip install --quiet --disable-pip-version-check -r requirements.txt

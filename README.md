@@ -27,7 +27,7 @@ to use another folder.
 
 ## Setup (Windows)
 
-Requires Rust 1.90+ ([rustup](https://rustup.rs)) and Python 3.10+.
+Requires Rust 1.90+ ([rustup](https://rustup.rs)) and Python 3.11+.
 
 ```
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1

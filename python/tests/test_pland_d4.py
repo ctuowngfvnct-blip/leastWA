@@ -13,6 +13,8 @@ import pytest
 from leastwa.cli import data_dir
 from leastwa.pland.d1_tight_bounds import compute_bounds
 from leastwa.pland.d4_ai_predictor import (
+    DEFAULT_FIT_PATH,
+    DEFAULT_MODEL_PATH,
     fit_d4_models,
     load_d4_predictor,
     predict_guidance,
@@ -97,6 +99,22 @@ def test_d4_fit_and_predict_guidance_self_contained_latency(tmp_path):
     ms = (time.perf_counter() - t0) * 1000.0
     assert ms < 10.0
     assert 0 <= guidance.n_pred <= bound.tight_bound
+
+
+def test_d4_default_model_is_committed_artifact_and_loads(monkeypatch, tmp_path, caplog):
+    monkeypatch.chdir(tmp_path)
+    assert DEFAULT_MODEL_PATH.is_file() and DEFAULT_MODEL_PATH != DEFAULT_FIT_PATH
+    pred = load_d4_predictor()
+    assert pred is not None and tuple(pred.feature_names) == FEATURE_NAMES
+    assert not caplog.records
+
+
+def test_d4_unusable_model_warns(tmp_path, caplog):
+    assert load_d4_predictor(tmp_path / "missing.pkl") is None
+    assert "not found" in caplog.text
+    (tmp_path / "bad.pkl").write_bytes(b"not a pickle")
+    assert load_d4_predictor(tmp_path / "bad.pkl") is None
+    assert "failed to load" in caplog.text
 
 
 def test_d4_impossible_width_and_missing_pkl_fallback(tmp_path):

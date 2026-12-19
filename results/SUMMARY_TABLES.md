@@ -6,11 +6,13 @@ Tổng hợp từ các thư mục và file kết quả thực tế trong `result
 - `runs_gate1_sample` (6 file, B4 mẫu 105s/file)
 - `runs_b4_full` (1000 file, B4 đầy đủ Cổng 1, 105s/file)
 - `circle_test.json` + `circle_sol.json` (B2 case có hình tròn)
+- `D4/runs_d4_full` (1000 file, AI-Guided Hybrid Portfolio / Plan D4, 105s/file, xem mục 6)
 
 Bảng chi tiết từng file (1000 dòng) đã được xuất kèm trong thư mục này:
 - `b1_vs_b4_comparison.csv` (so sánh trực tiếp B1 vs B4 trên từng file trong 1000 file)
 - `runs_b4_full/b4_results.csv` (bảng chi tiết 1000 file của B4)
 - `runs_b1_full/b1_results.csv` (bảng chi tiết 1000 file của B1)
+- `D4/runs_d4_full/d4_results.csv` và `d4_vs_b4_comparison.csv` (bảng chi tiết 1000 file của D4, so với B1 và B4)
 
 ---
 
@@ -22,6 +24,7 @@ Bảng chi tiết từng file (1000 dòng) đã được xuất kèm trong thư 
 | `runs_b1_full` (B1, 10s) | 1,000 | 1,000 / 1,000 | 0 | 0 | 13,315 | 3,829,877,841.77 | 57.45% | 12.953 s |
 | `runs_gate1_sample` (B4, 105s) | 6 | 6 / 6 | 0 | 0 | 128 | 10,913,849.79 | 79.79% | 104.345 s |
 | `runs_b4_full` (B4, 105s — **Cổng 1**) | **1,000** | **1,000 / 1,000** | **0** | **0** | **17,818** | **2,057,757,847.36** | **77.14%** | **104.615 s** |
+| `D4/runs_d4_full` (D4 AI-Guided, 105s) | **1,000** | **1,000 / 1,000** | **0** | **0** | **18,487** | **1,813,472,513.90** | **79.85%** | **102.859 s** |
 | `circle_test` (B2 hình tròn + đa giác) | 1 | 1 / 1 | 0 | 0 | 28 | 253,513.34 | 78.87% | — |
 
 ---
@@ -112,3 +115,62 @@ Bảng chi tiết từng file (1000 dòng) đã được xuất kèm trong thư 
 | `set_000914.json` | 8 | 68.29% | 2,854,145.33 | 1.010154 | 104.513 s |
 | `set_000777.json` | 9 | 69.04% | 2,786,852.27 | 1.012641 | 104.511 s |
 | `set_000974.json` | 9 | 69.17% | 2,774,545.09 | 1.010589 | 104.521 s |
+
+---
+
+## 6. AI-Guided Hybrid Portfolio (Plan D4) trên 1,000 file (`D4/runs_d4_full`, 19/12/2026)
+
+Cấu hình: `scripts/run_d4_full.py`, ngân sách 105 s/file, seed 1, 2 workers × 4 threads, cùng máy và cùng số bài chạy song song với B4, model `D4/pland_results/d4_trained_models.pkl`.
+
+### 6.1. So với hướng ban đầu (B4, Two-Phase Global Sparrow) trên cùng 1,000 file
+
+| Chỉ số | B4 | D4 | Chênh lệch (D4 − B4) |
+|---|---:|---:|---:|
+| Tổng số bộ (`sum_n`) | 17,818 | 18,487 | **+669 bộ (+3.75%)** |
+| Tổng `WA` ($\text{mm}^2$) | 2,057,757,847.36 | 1,813,472,513.90 | **−244,285,333.46 (−11.87%)** |
+| `utilization` trung bình | 77.14% | 79.85% | **+2.71 điểm %** |
+| `wall_s` trung bình | 103.53 s | 75.37 s | **−28.16 s** |
+| `wall_s` lớn nhất | 104.615 s | 102.859 s | −1.756 s |
+| Còn cách cận trên chặt D1 (tổng 22,147 bộ) | 19.55% | 16.53% | −3.02 điểm % |
+| Số file D4 thắng / hòa / thua B4 | — | — | **488 / 502 / 10** |
+
+10 file thua, mỗi file thua đúng 1 bộ: `set_000009`, `000095`, `000104`, `000108`, `000113`, `000145`, `000282`, `000295`, `000796`, `000920`.
+
+### 6.2. An toàn hình học & thời gian
+
+| Tiêu chí | Kết quả thực đo | Ngưỡng yêu cầu | Trạng thái |
+|---|---|---|---|
+| File hợp lệ / file 0 điểm | **1,000 / 0** | 1,000 / 0 | ĐẠT |
+| Số file vượt 110 s | **0 / 1,000** | 0 | ĐẠT |
+| `wall_s` (min / trung vị / TB / max) | 35.389 s / 100.31 s / 75.37 s / **102.859 s** | ≤ 110 s | ĐẠT |
+| `min_gap` (min / trung vị / max) | **1.009204 mm** / 1.015000 mm / 1.015235 mm | ≥ 1.000000 mm − 1e-6 | ĐẠT |
+| `max_fit_deviation` lớn nhất | **9.641e-11 mm** | ≤ 1e-6 mm | ĐẠT |
+| `utilization` (thấp nhất → cao nhất) | 67.98% (`set_000659`) → 87.35% (`set_000789`) | — | — |
+
+### 6.3. Từng pha đóng góp bao nhiêu (đọc từ cột `note`)
+
+| Mốc | Tổng `n` | So với B4 | Thắng / hòa / thua B4 |
+|---|---:|---:|---:|
+| Sau Pha 1 (xếp khối lặp ăn khớp) | 18,401 | +583 | 462 / 492 / 46 |
+| Kết quả cuối (sau Pha 2 và Pha 3) | 18,487 | +669 | 488 / 502 / 10 |
+
+Pha 2 và Pha 3 tăng thêm 86 bộ ở 85/1,000 file. Phần lớn lợi thế so với B4 đến từ xếp khối lặp.
+
+### 6.4. Sample-30 trong lần chạy này
+
+| Chỉ số (30 file) | B4 | D4 (lần chạy 1,000 file) |
+|---|---:|---:|
+| Tổng số bộ | 530 | **551** |
+| `utilization` trung bình | 77.09% | 79.68% |
+| `wall_s` trung bình | 103.70 s | 69.08 s |
+| Thắng / hòa / thua B4 | — | 13 / 16 / 1 |
+
+Báo cáo ngày 18/12 ghi 546 bộ cho Sample-30. Đó là lần chạy khác (model cũng train trên cả 1,000 file, gồm cả Sample-30), nên không trộn hai số này với nhau.
+
+### 6.5. Lưu ý khi dùng số liệu
+
+- **Không phải kết quả trên dữ liệu chưa thấy:** model ghi `n_train = 1000`, tức là đã train trên cả 1,000 file, gồm cả Sample-30. Kiểm định chéo 5-fold: sai số trung bình 2.33 điểm %, R² = 0.076, độ chính xác phân loại 62.8%.
+- **Chưa đo riêng phần đóng góp của AI trên 1,000 file:** chưa có lần chạy tắt AI (D5) trên đủ 1,000 file, nên không được ghi +669 bộ là nhờ AI.
+- **Không có hình tròn:** cả 1,000 file huấn luyện chỉ có đa giác.
+- **Lời giải từng file không nằm trong repo** (`sol_set_*.json` bị gitignore). Cột `valid` do checker chính xác ghi ngay lúc chạy. Đã chạy lại 4 file chọn ngẫu nhiên (`set_000121`, `000327`, `000514`, `000974`) với cùng model và cấu hình: 4/4 cùng số bộ, 4/4 hợp lệ.
+- **Phiên bản scikit-learn:** model được lưu bằng 1.9.1 và không nạp được bằng 1.10.0, nên `requirements.txt` đã ghim `scikit-learn==1.9.1` (cần Python ≥ 3.11).
