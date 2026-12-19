@@ -29,3 +29,5 @@ __pycache__/
 *.egg-info/
 runs/
 .pytest_cache/
+
+SPEC_V2.md

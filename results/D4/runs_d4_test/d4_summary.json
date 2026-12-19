@@ -1,0 +1,21 @@
+{
+  "total_files": 2,
+  "zero_score_count": 0,
+  "over_110s_count": 0,
+  "sum_n": 50,
+  "sum_WA": 3941376.017,
+  "mean_utilization": 0.781034,
+  "max_wall_s": 13.235,
+  "total_wall_s": 14.8,
+  "vs_b4": {
+    "compared_files": 2,
+    "b4_sum_n": 50,
+    "d4_sum_n": 50,
+    "delta_n": 0,
+    "d4_wins": 1,
+    "d4_ties": 0,
+    "d4_losses": 1
+  },
+  "csv": "A:\\Setting File\\runs_d4_test\\d4_results.csv",
+  "comparison_csv": "A:\\Setting File\\runs_d4_test\\d4_vs_b4_comparison.csv"
+}
